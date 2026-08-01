@@ -61,7 +61,7 @@ UnstructuredInterpolator::UnstructuredInterpolator(const eckit::Configuration & 
                                                    const std::vector<double> & lats_out,
                                                    const std::vector<double> & lons_out)
   : atlasbase::Interpolator(config, geomData, lats_out, lons_out),
-    geom_(geomData), nout_(0), interp_matrices_{}
+    geom_(geomData), nout_(0), landWaterAware_(false), interp_matrices_{}
 {
   Log::trace() << "UnstructuredInterpolator::UnstructuredInterpolator start" << std::endl;
   util::Timer timer("oops::UnstructuredInterpolator", "UnstructuredInterpolator");
@@ -70,6 +70,7 @@ UnstructuredInterpolator::UnstructuredInterpolator(const eckit::Configuration & 
   nout_ = lats_out.size();
 
   regionalNnFillDistance_ = config.getDouble("regional nn fill distance in km", 0.0) * 1000.0;
+  landWaterAware_ = config.getBool("land water aware", false);
 
   computeUnmaskedInterpMatrix(lats_out, lons_out);
 
@@ -110,6 +111,11 @@ void UnstructuredInterpolator::apply(const Variables & vars, const atlas::FieldS
     std::string maskName = unmaskedName_;
     if (fld.metadata().has("mask")) {
       maskName = fld.metadata().get<std::string>("mask");
+    } else if (landWaterAware_ && geom_.has("landmask")) {
+      // When land water aware is enabled, apply landmask to all fields
+      maskName = "landmask";
+    }
+    if (maskName != unmaskedName_) {
       ASSERT(geom_.has(maskName));
       const atlas::Field & source_mask_fld = geom_.getField(maskName);
       ASSERT(source_mask_fld.shape(0) == fld.shape(0));
@@ -167,6 +173,10 @@ void UnstructuredInterpolator::applyAD(const Variables & vars, atlas::FieldSet &
     std::string maskName = unmaskedName_;
     if (fld.metadata().has("mask")) {
       maskName = fld.metadata().get<std::string>("mask");
+    } else if (landWaterAware_ && geom_.has("landmask")) {
+      maskName = "landmask";
+    }
+    if (maskName != unmaskedName_) {
       ASSERT(geom_.has(maskName));
       const atlas::Field & source_mask_fld = geom_.getField(maskName);
       ASSERT(source_mask_fld.shape(0) == fld.shape(0));
