@@ -11,6 +11,7 @@
 #ifndef OOPS_BASE_HYBRIDCOVARIANCE_H_
 #define OOPS_BASE_HYBRIDCOVARIANCE_H_
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <utility>
@@ -69,6 +70,22 @@ HybridCovariance<MODEL>::HybridCovariance(const Geometry_ & resol, const Variabl
   util::Timer timer("oops::Covariance", "HybridCovariance");
   std::vector<eckit::LocalConfiguration> confs;
   config.get("components", confs);
+
+  // Remove components with zero scalar weight before constructing any covariance objects
+  confs.erase(std::remove_if(confs.begin(), confs.end(),
+      [](const eckit::LocalConfiguration & conf) {
+        if (conf.has("weight.value")) {
+          if (conf.getDouble("weight.value") == 0.0) {
+            const std::string covModel =
+                conf.getString("covariance.covariance model", "unknown");
+            Log::info() << "HybridCovariance: component '" << covModel
+                        << "' has weight 0, dropped" << std::endl;
+            return true;
+          }
+        }
+        return false;
+      }), confs.end());
+
   for (const auto & conf : confs) {
     // B component
     const eckit::LocalConfiguration covarConf(conf, "covariance");
